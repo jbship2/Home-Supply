@@ -74,11 +74,11 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
     if(file.type==='application/pdf'){toast('Choose a receipt photo; PDF OCR is not enabled yet.');return}
     if(file.size>10*1024*1024){toast('Receipt image must be 10 MB or smaller.');return}
     const u=getUser();if(!u)return;
-    let path=u.id+'/'+crypto.randomUUID()+'.'+(file.type.split('/')[1]||'jpg');
+    let path=u.id+'/'+crypto.randomUUID()+'.'+(file.type.split('/')[1]||'jpg');let uploaded=false;
     try{
       toast('Uploading receipt securely…');
       const up=await db.storage.from('home-supply-receipts').upload(path,file,{contentType:file.type,upsert:false});
-      if(up.error)throw up.error;
+      if(up.error)throw up.error;uploaded=true;
       toast('Extracting receipt text. First use may download the OCR engine.');
       const mod=await import('https://cdn.jsdelivr.net/npm/tesseract.js@5/+esm');
       const worker=await mod.createWorker('eng');
@@ -86,7 +86,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
       const text=result.data.text||'';
       const merchant=prompt('Store / merchant name (optional)','');
       const total=prompt('Receipt total (optional)','');
-      if(total!==null&&total.trim()!==''&&(!Number.isFinite(Number(total))||Number(total)<0)){toast('Invalid total; receipt image is still uploaded but metadata was not saved.');return}
+      if(total!==null&&total.trim()!==''&&(!Number.isFinite(Number(total))||Number(total)<0)){toast('Invalid total; saving the receipt without a total.');total=''}
       const saved=await db.from('receipts').insert({user_id:u.id,storage_path:path,merchant:merchant?.trim()||null,total:total&&total.trim()?Number(total):null,ocr_text:text}).select().single();
       if(saved.error)throw saved.error;
       activeReceiptId=saved.data.id;
@@ -96,7 +96,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
       $('featureOcrAddPurchase').onclick=()=>{$('modalRoot').innerHTML='';showPurchaseForm()};
       $('featureOcrSave').onclick=async()=>{const x=await db.from('receipts').update({ocr_text:$('featureOcrText').value}).eq('id',saved.data?.id);if(x.error)toast(x.error.message);else{await refreshData();$('modalRoot').innerHTML='';toast('Receipt text updated')}};
       toast('Receipt saved');
-    }catch(e){toast('Receipt scan failed: '+(e.message||'Unknown error'))}
+    }catch(e){if(uploaded)await db.storage.from('home-supply-receipts').remove([path]);toast('Receipt scan failed: '+(e.message||'Unknown error'))}
   }
 
   async function viewReceipt(id) {
