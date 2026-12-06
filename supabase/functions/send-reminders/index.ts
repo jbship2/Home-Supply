@@ -52,7 +52,11 @@ Deno.serve(async (req) => {
     let local;
     try { local = localParts(now, timezone); }
     catch { local = localParts(now, "America/Chicago"); }
-    if (local.time !== String(setting.reminder_time || "09:00").slice(0, 5)) { notScheduled++; continue; }
+    const localMinute = Number(local.time.slice(0, 2)) * 60 + Number(local.time.slice(3, 5));
+    const reminderText = String(setting.reminder_time || "09:00").slice(0, 5);
+    const reminderMinute = Number(reminderText.slice(0, 2)) * 60 + Number(reminderText.slice(3, 5));
+    const minutesAfterReminder = localMinute - reminderMinute;
+    if (minutesAfterReminder < 0 || minutesAfterReminder > 15) { notScheduled++; continue; }
 
     const logs = usageByItem.get(item.id) || [];
     let daysPerUnit = Number(item.days_per_unit);
