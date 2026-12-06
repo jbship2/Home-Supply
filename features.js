@@ -102,8 +102,9 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
 
   async function viewReceipt(id) {
     const r=receipts.find(x=>x.id===id);if(!r)return;
-    $('modalRoot').innerHTML='<div class="modalback" id="featureReceiptBack"><div class="modal feature-modal"><h2>'+esc(r.merchant||'Receipt')+'</h2><p class="feature-muted">'+new Date(r.purchased_at).toLocaleString()+' · '+(r.total==null?'Total unknown':money(r.total))+'</p><textarea rows="14" style="width:100%" readonly>'+esc(r.ocr_text||'No OCR text saved.')+'</textarea><div class="modalactions"><button class="ghost" id="featureReceiptClose">Close</button><button class="primary" id="featureReceiptAddPurchase">Add purchase</button></div></div></div>';
+    $('modalRoot').innerHTML='<div class="modalback" id="featureReceiptBack"><div class="modal feature-modal"><h2>'+esc(r.merchant||'Receipt')+'</h2><p class="feature-muted">'+new Date(r.purchased_at).toLocaleString()+' · '+(r.total==null?'Total unknown':money(r.total))+'</p><textarea rows="14" style="width:100%" readonly>'+esc(r.ocr_text||'No OCR text saved.')+'</textarea><div class="modalactions"><button class="ghost" id="featureReceiptClose">Close</button><button class="secondary" id="featureReceiptOpenImage">Open image</button><button class="primary" id="featureReceiptAddPurchase">Add purchase</button></div></div></div>';
     $('featureReceiptClose').onclick=()=>{activeReceiptId=null;$('modalRoot').innerHTML=''};
+    $('featureReceiptOpenImage').onclick=async()=>{if(!r.storage_path){toast('No receipt image is stored');return}const x=await db.storage.from('home-supply-receipts').createSignedUrl(r.storage_path,60);if(x.error)toast(x.error.message);else window.open(x.data.signedUrl,'_blank','noopener')};
     $('featureReceiptAddPurchase').onclick=()=>{activeReceiptId=r.id;$('modalRoot').innerHTML='';showPurchaseForm()};
   }
 
