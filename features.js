@@ -218,7 +218,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
   }
 
   const originalToast=toast;
-  document.addEventListener('click',e=>{if(e.target.closest('[data-tab="reports"]'))setTimeout(renderReports,0);if(e.target.closest('[data-tab="settings"]'))setTimeout(renderSettings,0)});
+  document.addEventListener('click',e=>{if(e.target.closest('[data-tab="reports"]'))setTimeout(renderReports,0);if(e.target.closest('[data-tab="settings"]'))setTimeout(renderSettings,0);if(e.target.closest('[data-tab="dashboard"]'))setTimeout(renderDashboard,0)});
   const authListener=()=>{if(getUser())refreshData()};
   db.auth.onAuthStateChange(authListener);
   observer=new MutationObserver(()=>{enhanceItemForm();enhanceItemCards()});
