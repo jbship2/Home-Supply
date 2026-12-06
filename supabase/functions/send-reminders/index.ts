@@ -85,7 +85,7 @@ Deno.serve(async (req) => {
       try {
         await webpush.sendNotification(sub.subscription, JSON.stringify({
           title: "Home Supply: " + names.length + " item" + (names.length === 1 ? "" : "s") + " to check",
-          body, url: "/"
+          body, url: "/Home-Supply/"
         }));
         success = true; sent++;
       } catch (e) {
