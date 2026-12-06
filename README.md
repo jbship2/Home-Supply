@@ -6,7 +6,7 @@ A responsive PWA with Supabase Auth, cloud inventory, RLS-protected per-user dat
 Enable GitHub Pages for this repository (Settings → Pages → Deploy from a branch → main → /root). The app is static and uses the Supabase JS client from esm.sh.
 
 ## 2. Supabase database
-Open the Supabase SQL Editor and run `supabase/migrations/202612060001_home_supply.sql`.
+Open the Supabase SQL Editor and run both migrations in order:\n1. `supabase/migrations/202612060001_home_supply.sql`\n2. `supabase/migrations/202612060002_usage_logs.sql`
 
 Users create an account in the app. Supabase Auth may require email confirmation depending on project settings. Inventory rows are isolated by Row Level Security. The public publishable key in index.html is intended for browser use; never put a service-role key in frontend code.
 
@@ -61,5 +61,5 @@ After GitHub Pages is live, open the site on each device, sign in, and press **E
 - Current sharing is per account. Household invitations and shared household roles are a later schema/UI addition.
 - Scheduled function uses UTC date for its daily ledger and check comparison; for household-local timezones, add a household timezone setting before broad family rollout.
 - GitHub Pages hosts the frontend; Supabase hosts auth, database, and the scheduled Edge Function.
-- The app estimates remaining days as quantity × days per unit from last restock. Check Inventory sets the entered remaining quantity and resets the date.
+- The app estimates remaining days as quantity × days per unit from last restock. Check Inventory sets the entered remaining quantity and resets the date.\n- Log usage records each amount used in `usage_logs` and subtracts it from on-hand quantity. The history is stored for future consumption-rate analysis; the current version does not yet automatically adjust the rate.\n- Shopping list entries can be added independently. Checking one off asks for the purchased quantity, resets the restock date, updates inventory, and removes it from the shopping list.
 - For production, consider rate limits, notification preferences, and a dedicated household table with membership and RLS.
