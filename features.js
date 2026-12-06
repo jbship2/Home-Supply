@@ -63,7 +63,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
     const items=getItems();
     const root=$('modalRoot');
     root.innerHTML='<div class="modalback" id="featurePurchaseBack"><form class="modal feature-modal" id="featurePurchaseForm"><h2>Log purchase</h2><div class="feature-form"><div class="full"><label>Inventory item (optional)</label><select class="feature-input" name="item_id"><option value="">General purchase / not in inventory</option>'+items.map(i=>'<option value="'+i.id+'">'+esc(i.name)+'</option>').join('')+'</select></div><div class="full"><label>Purchase description</label><input class="feature-input" name="product_name" required placeholder="Item or product name"></div><div><label>Quantity</label><input class="feature-input" name="quantity" type="number" min="0.001" step="0.001" value="1" required></div><div><label>Unit</label><input class="feature-input" name="unit" value="each" required></div><div><label>Unit price ($)</label><input class="feature-input" name="unit_price" type="number" min="0" step="0.0001" placeholder="Optional"></div><div><label>Store / merchant</label><input class="feature-input" name="merchant" placeholder="Optional"></div><div class="full"><label>Purchase date</label><input class="feature-input" name="purchased_at" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div></div><div class="modalactions"><button type="button" class="ghost" id="featurePurchaseCancel">Cancel</button><button class="primary">Save purchase</button></div></form></div>';
-    $('featurePurchaseCancel').onclick=()=>root.innerHTML='';
+    $('featurePurchaseCancel').onclick=()=>{activeReceiptId=null;root.innerHTML=''};
     $('featurePurchaseBack').onclick=e=>{if(e.target.id==='featurePurchaseBack')root.innerHTML=''};
     const f=$('featurePurchaseForm');
     f.elements.item_id.onchange=()=>{const i=items.find(x=>x.id===f.elements.item_id.value);if(i){f.elements.product_name.value=i.name;f.elements.unit.value=i.unit}};
@@ -92,7 +92,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
       activeReceiptId=saved.data.id;
       await refreshData();
       $('modalRoot').innerHTML='<div class="modalback" id="featureOcrBack"><div class="modal feature-modal"><h2>Receipt OCR results</h2><p class="feature-muted">Review the recognized text. OCR may misread prices and item descriptions; verify it before using it for records.</p><textarea id="featureOcrText" rows="14" style="width:100%">'+esc(text)+'</textarea><div class="modalactions"><button class="ghost" id="featureOcrClose">Close</button><button class="secondary" id="featureOcrAddPurchase">Add purchase</button><button class="primary" id="featureOcrSave">Save text</button></div></div></div>';
-      $('featureOcrClose').onclick=()=>$('modalRoot').innerHTML='';
+      $('featureOcrClose').onclick=()=>{activeReceiptId=null;$('modalRoot').innerHTML=''};
       $('featureOcrAddPurchase').onclick=()=>{$('modalRoot').innerHTML='';showPurchaseForm()};
       $('featureOcrSave').onclick=async()=>{const x=await db.from('receipts').update({ocr_text:$('featureOcrText').value}).eq('id',saved.data?.id);if(x.error)toast(x.error.message);else{await refreshData();$('modalRoot').innerHTML='';toast('Receipt text updated')}};
       toast('Receipt saved');
@@ -102,7 +102,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
   async function viewReceipt(id) {
     const r=receipts.find(x=>x.id===id);if(!r)return;
     $('modalRoot').innerHTML='<div class="modalback" id="featureReceiptBack"><div class="modal feature-modal"><h2>'+esc(r.merchant||'Receipt')+'</h2><p class="feature-muted">'+new Date(r.purchased_at).toLocaleString()+' · '+(r.total==null?'Total unknown':money(r.total))+'</p><textarea rows="14" style="width:100%" readonly>'+esc(r.ocr_text||'No OCR text saved.')+'</textarea><div class="modalactions"><button class="ghost" id="featureReceiptClose">Close</button><button class="primary" id="featureReceiptAddPurchase">Add purchase</button></div></div></div>';
-    $('featureReceiptClose').onclick=()=>$('modalRoot').innerHTML='';
+    $('featureReceiptClose').onclick=()=>{activeReceiptId=null;$('modalRoot').innerHTML=''};
     $('featureReceiptAddPurchase').onclick=()=>{activeReceiptId=r.id;$('modalRoot').innerHTML='';showPurchaseForm()};
   }
 
