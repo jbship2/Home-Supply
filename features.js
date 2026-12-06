@@ -37,7 +37,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
     const prices=Object.values(latest).filter(p=>p.unit_price!=null);
     root.innerHTML =
       '<div class="feature-grid"><div class="feature-card"><b>'+money(monthSpend)+'</b><span>Spent this month</span></div><div class="feature-card"><b>'+money(totalSpend)+'</b><span>Recorded lifetime spend</span></div><div class="feature-card"><b>'+purchases.length+'</b><span>Purchase records</span></div><div class="feature-card"><b>'+receipts.length+'</b><span>Receipts saved</span></div></div>'+
-      '<div class="feature-actions"><button class="primary small" id="featureLogPurchase">＋ Log purchase</button><button class="secondary small" id="featureScanReceipt">Scan receipt</button><input type="file" id="featureReceiptFile" accept="image/*" capture="environment" class="hidden"></div>'+
+      '<div class="feature-actions"><button class="primary small" id="featureLogPurchase">＋ Log purchase</button><button class="secondary small" id="featureScanReceipt">Scan receipt</button><button class="ghost small" id="featureExportPurchases">Export CSV</button><input type="file" id="featureReceiptFile" accept="image/*" capture="environment" class="hidden"></div>'+
       '<h3>Spending by category · this month</h3>'+
       (categories.length?categories.map(([name,value])=>'<div class="feature-row"><div style="display:flex;justify-content:space-between"><b>'+esc(name)+'</b><span>'+money(value)+'</span></div><div class="feature-bar"><i style="width:'+Math.min(100,monthSpend?value/monthSpend*100:0)+'%"></i></div></div>').join(''):'<p class="feature-muted">No priced purchases recorded this month.</p>')+
       '<h3 style="margin-top:18px">Latest unit prices</h3>'+
@@ -48,8 +48,17 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
       (receipts.length?receipts.map(r=>'<div class="feature-row">🧾 <b>'+esc(r.merchant||'Receipt')+'</b><div class="feature-muted">'+new Date(r.purchased_at).toLocaleDateString()+' · '+(r.total==null?'Total unknown':money(r.total))+'</div><button class="ghost small" data-receipt="'+r.id+'">View OCR text</button></div>').join(''):'<p class="feature-muted">No receipts saved yet.</p>');
     $('featureLogPurchase').onclick=showPurchaseForm;
     $('featureScanReceipt').onclick=()=>$('featureReceiptFile').click();
+    $('featureExportPurchases').onclick=exportPurchases;
     $('featureReceiptFile').onchange=e=>{if(e.target.files?.[0])processReceipt(e.target.files[0])};
     root.querySelectorAll('[data-receipt]').forEach(b=>b.onclick=()=>viewReceipt(b.dataset.receipt));
+  }
+
+  function exportPurchases() {
+    const headers=['Date','Product','Quantity','Unit','Unit Price','Total Price','Merchant'];
+    const rows=purchases.map(p=>[new Date(p.purchased_at).toISOString().slice(0,10),p.product_name,p.quantity,p.unit,p.unit_price??'',p.total_price,p.merchant||'']);
+    const csv=[headers,...rows].map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+    const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download='home-supply-purchases.csv';document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);
   }
 
   function renderSettings() {
