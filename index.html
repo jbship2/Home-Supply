@@ -21,7 +21,7 @@ const SUPABASE_URL='https://cersthnlvcfgbbcuehtb.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_HH6JW0OYgiQGgBPRZBLsoA_qcpIq-R3';
 const VAPID_PUBLIC_KEY='BOqE5pLpweEh2jNPQisUd_Md5Xry9kJKKdcLSx2X8nu9fCw5UYm0OfpJUPtAOc4JOIrH6OAhtLVRt11rHJPyqbA';
 const db=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
-let user=null,items=[],usageStats={},tab='all',query='',categoryFilter='all',shoppingMode=false;
+let user=null,items=[],usageStats={},tab='dashboard',query='',categoryFilter='all',shoppingMode=false;
 const $=id=>document.getElementById(id);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
 const addDays=(s,n)=>{let d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
