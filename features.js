@@ -1,7 +1,8 @@
 export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
   const $ = id => document.getElementById(id);
   let purchases = [], receipts = [], settings = {timezone:'America/Chicago', reminder_enabled:true, reminder_time:'09:00', reorder_buffer_days:14};
-  let observer;
+  let observer, bulkMode=false;
+  const selectedItems=new Set();
   const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = n => '$' + Number(n || 0).toFixed(2);
   const style = document.createElement('style');
@@ -141,11 +142,49 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
   function enhanceItemCards() {
     document.querySelectorAll('#items article.item').forEach(card=>{
       const edit=card.querySelector('[data-edit]'),actions=card.querySelector('.actions');
-      if(!edit||!actions||actions.querySelector('[data-feature-purchase]'))return;
-      const b=document.createElement('button');b.className='ghost small';b.textContent='Log purchase';b.dataset.featurePurchase=edit.dataset.edit;
-      b.onclick=()=>showPurchaseFormForItem(b.dataset.featurePurchase);
-      actions.insertBefore(b,actions.firstChild);
+      if(edit&&actions&&!actions.querySelector('[data-feature-purchase]')){
+        const b=document.createElement('button');b.className='ghost small';b.textContent='Log purchase';b.dataset.featurePurchase=edit.dataset.edit;
+        b.onclick=()=>showPurchaseFormForItem(b.dataset.featurePurchase);
+        actions.insertBefore(b,actions.firstChild);
+      }
+      const existing=card.querySelector('.feature-bulk-check');
+      if(bulkMode&&!existing&&edit){
+        const check=document.createElement('input');check.type='checkbox';check.className='feature-bulk-check';check.setAttribute('aria-label','Select item for bulk edit');check.dataset.bulkItem=edit.dataset.edit;
+        check.style.cssText='width:20px;height:20px;align-self:flex-start;margin:4px 0 0 2px';
+        check.onchange=()=>{if(check.checked)selectedItems.add(check.dataset.bulkItem);else selectedItems.delete(check.dataset.bulkItem);updateBulkCount()};
+        card.prepend(check);
+      } else if(!bulkMode&&existing){selectedItems.delete(existing.dataset.bulkItem);existing.remove()}
     });
+  }
+
+  function setupBulkUI() {
+    const controls=document.querySelector('.inventory-controls');
+    const heading=document.querySelector('.inventory-heading');
+    if(!controls||!heading)return;
+    if(!$('bulkToggle')){
+      const b=document.createElement('button');b.id='bulkToggle';b.className='ghost small';b.textContent='Bulk edit';controls.append(b);
+      b.onclick=()=>{bulkMode=!bulkMode;selectedItems.clear();b.textContent=bulkMode?'Exit bulk edit':'Bulk edit';$('bulkToolbar').classList.toggle('hidden',!bulkMode);enhanceItemCards();updateBulkCount()};
+    }
+    if(!$('bulkToolbar')){
+      const bar=document.createElement('div');bar.id='bulkToolbar';bar.className='feature-actions hidden';bar.innerHTML='<span id="bulkCount" class="feature-muted">0 selected</span><select id="bulkAction" class="feature-input" style="max-width:190px"><option value="category">Set category</option><option value="lead_days">Set check lead days</option><option value="target_stock_days">Set target stock days</option><option value="shopping_on">Add to shopping list</option><option value="shopping_off">Remove from shopping list</option></select><select id="bulkCategory" class="feature-input" style="max-width:150px"><option>Food</option><option>Drinks</option><option>Household</option><option>Personal care</option><option>Cleaning</option><option>Pet supplies</option><option>Other</option></select><input id="bulkNumber" class="feature-input" type="number" min="0" max="365" value="2" style="max-width:100px"><button id="bulkApply" class="primary small">Apply</button>';
+      heading.after(bar);
+      $('bulkAction').onchange=()=>{const a=$('bulkAction').value;$('bulkCategory').classList.toggle('hidden',a!=='category');$('bulkNumber').classList.toggle('hidden',!['lead_days','target_stock_days'].includes(a))};
+      $('bulkAction').dispatchEvent(new Event('change'));
+      $('bulkApply').onclick=applyBulk;
+    }
+  }
+
+  function updateBulkCount(){if($('bulkCount'))$('bulkCount').textContent=selectedItems.size+' selected'}
+
+  async function applyBulk(){
+    const ids=Array.from(selectedItems);if(!ids.length){toast('Select at least one item');return}
+    const action=$('bulkAction').value;let payload={};
+    if(action==='category')payload.category=$('bulkCategory').value;
+    if(action==='lead_days'||action==='target_stock_days'){const n=Number($('bulkNumber').value);if(!Number.isFinite(n)||n<(action==='target_stock_days'?1:0)){toast('Enter a valid number');return}payload[action]=n}
+    if(action==='shopping_on')payload.shopping=true;
+    if(action==='shopping_off')payload.shopping=false;
+    const r=await db.from('items').update(payload).in('id',ids);if(r.error){toast(r.error.message);return}
+    selectedItems.clear();await load();enhanceItemCards();updateBulkCount();toast('Updated '+ids.length+' items')
   }
 
   function showPurchaseFormForItem(id) {
@@ -160,5 +199,8 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
   observer=new MutationObserver(()=>{enhanceItemForm();enhanceItemCards()});
   observer.observe($('modalRoot'),{childList:true,subtree:true});
   observer.observe($('items'),{childList:true,subtree:true});
+  setupBulkUI();
+  try { const saved=localStorage.getItem('home-supply-category-filter'); if(saved&&$('categoryFilter')){$('categoryFilter').value=saved;$('categoryFilter').dispatchEvent(new Event('change',{bubbles:true}))} } catch {}
+  document.addEventListener('change',e=>{if(e.target?.id==='categoryFilter'){try{localStorage.setItem('home-supply-category-filter',e.target.value)}catch{}}});
   refreshData();
 }
