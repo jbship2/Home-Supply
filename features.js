@@ -1,7 +1,7 @@
 export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
   const $ = id => document.getElementById(id);
   let purchases = [], receipts = [], settings = {timezone:'America/Chicago', reminder_enabled:true, reminder_time:'09:00', reorder_buffer_days:14};
-  let observer, bulkMode=false;
+  let observer, bulkMode=false, activeReceiptId=null;
   const selectedItems=new Set();
   const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = n => '$' + Number(n || 0).toFixed(2);
@@ -67,7 +67,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
     $('featurePurchaseBack').onclick=e=>{if(e.target.id==='featurePurchaseBack')root.innerHTML=''};
     const f=$('featurePurchaseForm');
     f.elements.item_id.onchange=()=>{const i=items.find(x=>x.id===f.elements.item_id.value);if(i){f.elements.product_name.value=i.name;f.elements.unit.value=i.unit}};
-    f.onsubmit=async e=>{e.preventDefault();const item=items.find(x=>x.id===f.elements.item_id.value);const qty=Number(f.elements.quantity.value),unitPrice=f.elements.unit_price.value===''?null:Number(f.elements.unit_price.value);const date=f.elements.purchased_at.value;const payload={user_id:getUser().id,item_id:item?.id||null,product_name:f.elements.product_name.value.trim(),quantity:qty,unit:f.elements.unit.value.trim(),unit_price:unitPrice,total_price:unitPrice==null?0:Number((qty*unitPrice).toFixed(2)),merchant:f.elements.merchant.value.trim()||null,purchased_at:date?new Date(date+'T12:00:00').toISOString():new Date().toISOString()};const r=await db.from('purchases').insert(payload);if(r.error){toast(r.error.message);return}if(item){const before=Number(item.quantity),after=Number((before+qty).toFixed(3));const u=await db.from('items').update({quantity:after,last_restocked:new Date().toISOString().slice(0,10),shopping:false}).eq('id',item.id);if(u.error)toast('Purchase saved, but inventory update failed: '+u.error.message);else if(recordEvent)await recordEvent(item,'restock',before,after,'Purchase logged')}root.innerHTML='';await load();await refreshData();toast('Purchase recorded')};
+    f.onsubmit=async e=>{e.preventDefault();const item=items.find(x=>x.id===f.elements.item_id.value);const qty=Number(f.elements.quantity.value),unitPrice=f.elements.unit_price.value===''?null:Number(f.elements.unit_price.value);const date=f.elements.purchased_at.value;const payload={user_id:getUser().id,item_id:item?.id||null,receipt_id:activeReceiptId||null,product_name:f.elements.product_name.value.trim(),quantity:qty,unit:f.elements.unit.value.trim(),unit_price:unitPrice,total_price:unitPrice==null?0:Number((qty*unitPrice).toFixed(2)),merchant:f.elements.merchant.value.trim()||null,purchased_at:date?new Date(date+'T12:00:00').toISOString():new Date().toISOString()};const r=await db.from('purchases').insert(payload);if(r.error){toast(r.error.message);return}if(item){const before=Number(item.quantity),after=Number((before+qty).toFixed(3));const u=await db.from('items').update({quantity:after,last_restocked:new Date().toISOString().slice(0,10),shopping:false}).eq('id',item.id);if(u.error)toast('Purchase saved, but inventory update failed: '+u.error.message);else if(recordEvent)await recordEvent(item,'restock',before,after,'Purchase logged')}root.innerHTML='';activeReceiptId=null;await load();await refreshData();toast('Purchase recorded')};
   }
 
   async function processReceipt(file) {
@@ -87,11 +87,13 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
       const merchant=prompt('Store / merchant name (optional)','');
       const total=prompt('Receipt total (optional)','');
       if(total!==null&&total.trim()!==''&&(!Number.isFinite(Number(total))||Number(total)<0)){toast('Invalid total; receipt image is still uploaded but metadata was not saved.');return}
-      const saved=await db.from('receipts').insert({user_id:u.id,storage_path:path,merchant:merchant?.trim()||null,total:total&&total.trim()?Number(total):null,ocr_text:text});
+      const saved=await db.from('receipts').insert({user_id:u.id,storage_path:path,merchant:merchant?.trim()||null,total:total&&total.trim()?Number(total):null,ocr_text:text}).select().single();
       if(saved.error)throw saved.error;
+      activeReceiptId=saved.data.id;
       await refreshData();
-      $('modalRoot').innerHTML='<div class="modalback" id="featureOcrBack"><div class="modal feature-modal"><h2>Receipt OCR results</h2><p class="feature-muted">Review the recognized text. OCR may misread prices and item descriptions; verify it before using it for records.</p><textarea id="featureOcrText" rows="14" style="width:100%">'+esc(text)+'</textarea><div class="modalactions"><button class="ghost" id="featureOcrClose">Close</button><button class="primary" id="featureOcrSave">Save text</button></div></div></div>';
+      $('modalRoot').innerHTML='<div class="modalback" id="featureOcrBack"><div class="modal feature-modal"><h2>Receipt OCR results</h2><p class="feature-muted">Review the recognized text. OCR may misread prices and item descriptions; verify it before using it for records.</p><textarea id="featureOcrText" rows="14" style="width:100%">'+esc(text)+'</textarea><div class="modalactions"><button class="ghost" id="featureOcrClose">Close</button><button class="secondary" id="featureOcrAddPurchase">Add purchase</button><button class="primary" id="featureOcrSave">Save text</button></div></div></div>';
       $('featureOcrClose').onclick=()=>$('modalRoot').innerHTML='';
+      $('featureOcrAddPurchase').onclick=()=>{$('modalRoot').innerHTML='';showPurchaseForm()};
       $('featureOcrSave').onclick=async()=>{const x=await db.from('receipts').update({ocr_text:$('featureOcrText').value}).eq('id',saved.data?.id);if(x.error)toast(x.error.message);else{await refreshData();$('modalRoot').innerHTML='';toast('Receipt text updated')}};
       toast('Receipt saved');
     }catch(e){toast('Receipt scan failed: '+(e.message||'Unknown error'))}
@@ -99,8 +101,9 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
 
   async function viewReceipt(id) {
     const r=receipts.find(x=>x.id===id);if(!r)return;
-    $('modalRoot').innerHTML='<div class="modalback" id="featureReceiptBack"><div class="modal feature-modal"><h2>'+esc(r.merchant||'Receipt')+'</h2><p class="feature-muted">'+new Date(r.purchased_at).toLocaleString()+' · '+(r.total==null?'Total unknown':money(r.total))+'</p><textarea rows="14" style="width:100%" readonly>'+esc(r.ocr_text||'No OCR text saved.')+'</textarea><div class="modalactions"><button class="primary" id="featureReceiptClose">Close</button></div></div></div>';
+    $('modalRoot').innerHTML='<div class="modalback" id="featureReceiptBack"><div class="modal feature-modal"><h2>'+esc(r.merchant||'Receipt')+'</h2><p class="feature-muted">'+new Date(r.purchased_at).toLocaleString()+' · '+(r.total==null?'Total unknown':money(r.total))+'</p><textarea rows="14" style="width:100%" readonly>'+esc(r.ocr_text||'No OCR text saved.')+'</textarea><div class="modalactions"><button class="ghost" id="featureReceiptClose">Close</button><button class="primary" id="featureReceiptAddPurchase">Add purchase</button></div></div></div>';
     $('featureReceiptClose').onclick=()=>$('modalRoot').innerHTML='';
+    $('featureReceiptAddPurchase').onclick=()=>{activeReceiptId=r.id;$('modalRoot').innerHTML='';showPurchaseForm()};
   }
 
   async function lookupBarcode(code) {
