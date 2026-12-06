@@ -18,6 +18,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
     ]);
     purchases = p.data || []; receipts = r.data || [];
     if (s.data) settings = {...settings,...s.data};
+    window.homeSupplySettings = settings;
     if (document.querySelector('[data-tab="reports"]')?.classList.contains('active')) renderReports();
     if (document.querySelector('[data-tab="settings"]')?.classList.contains('active')) renderSettings();
   }
