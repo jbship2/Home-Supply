@@ -6,7 +6,7 @@ A responsive PWA with Supabase Auth, cloud inventory, RLS-protected per-user dat
 Enable GitHub Pages for this repository (Settings → Pages → Deploy from a branch → main → /root). The app is static and uses the Supabase JS client from esm.sh.
 
 ## 2. Supabase database
-Open the Supabase SQL Editor and run both migrations in order:\n1. `supabase/migrations/202612060001_home_supply.sql`\n2. `supabase/migrations/202612060002_usage_logs.sql`
+Open the Supabase SQL Editor and run both migrations in order:\n1. `supabase/migrations/202612060001_home_supply.sql`\n2. `supabase/migrations/202612060002_usage_logs.sql`\n3. `supabase/migrations/202612060003_realtime_and_rls_hardening.sql`
 
 Users create an account in the app. Supabase Auth may require email confirmation depending on project settings. Inventory rows are isolated by Row Level Security. The public publishable key in index.html is intended for browser use; never put a service-role key in frontend code.
 
@@ -16,7 +16,7 @@ Generate Web Push VAPID keys on a trusted local machine:
 npx web-push generate-vapid-keys
 ```
 Set the public key in `index.html` by replacing `REPLACE_WITH_VAPID_PUBLIC_KEY`.
-In Supabase Dashboard → Edge Functions → Secrets, set:
+The `send-reminders` Edge Function has been deployed. In Supabase Dashboard → Edge Functions → Secrets, set:
 - `VAPID_PUBLIC_KEY` = same public key
 - `VAPID_PRIVATE_KEY` = private key (secret; never commit it)
 - `VAPID_SUBJECT` = mailto:your-email@example.com
@@ -32,7 +32,7 @@ supabase functions deploy send-reminders --no-verify-jwt
 ``
 
 ## 5. Schedule one daily grouped reminder
-In Supabase SQL Editor, enable pg_cron and pg_net, then schedule the function. Replace the URL and secret reference if your project ref changes. Store the cron secret in Vault rather than hard-coding it:
+The project has pg_cron and pg_net enabled. In Supabase SQL Editor, schedule the function after setting the Edge Function secrets. Replace the URL and secret reference if your project ref changes. Store the cron secret in Vault rather than hard-coding it:
 ```sql
 create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
