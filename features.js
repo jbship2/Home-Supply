@@ -81,7 +81,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
   }
 
   function showPurchaseForm() {
-    const items=getItems();
+    const items=getItems().filter(i=>i.is_active!==false);
     const root=$('modalRoot');
     root.innerHTML='<div class="modalback" id="featurePurchaseBack"><form class="modal feature-modal" id="featurePurchaseForm"><h2>Log purchase</h2><div class="feature-form"><div class="full"><label>Inventory item (optional)</label><select class="feature-input" name="item_id"><option value="">General purchase / not in inventory</option>'+items.map(i=>'<option value="'+i.id+'">'+esc(i.name)+'</option>').join('')+'</select></div><div class="full"><label>Purchase description</label><input class="feature-input" name="product_name" required placeholder="Item or product name"></div><div><label>Quantity</label><input class="feature-input" name="quantity" type="number" min="0.001" step="0.001" value="1" required></div><div><label>Unit</label><input class="feature-input" name="unit" value="each" required></div><div><label>Unit price ($)</label><input class="feature-input" name="unit_price" type="number" min="0" step="0.0001" placeholder="Optional"></div><div><label>Store / merchant</label><input class="feature-input" name="merchant" placeholder="Optional"></div><div class="full"><label>Purchase date</label><input class="feature-input" name="purchased_at" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div></div><div class="modalactions"><button type="button" class="ghost" id="featurePurchaseCancel">Cancel</button><button class="primary">Save purchase</button></div></form></div>';
     $('featurePurchaseCancel').onclick=()=>{activeReceiptId=null;root.innerHTML=''};
@@ -167,7 +167,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
   function enhanceItemCards() {
     document.querySelectorAll('#items article.item').forEach(card=>{
       const edit=card.querySelector('[data-edit]'),actions=card.querySelector('.actions');
-      if(edit&&actions&&!actions.querySelector('[data-feature-purchase]')){
+      if(edit&&actions&&!card.querySelector('.pill.inactive')&&!actions.querySelector('[data-feature-purchase]')){
         const b=document.createElement('button');b.className='ghost small';b.textContent='Log purchase';b.dataset.featurePurchase=edit.dataset.edit;
         b.onclick=()=>showPurchaseFormForItem(b.dataset.featurePurchase);
         actions.insertBefore(b,actions.firstChild);
@@ -191,7 +191,7 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
       b.onclick=()=>{bulkMode=!bulkMode;selectedItems.clear();b.textContent=bulkMode?'Exit bulk edit':'Bulk edit';$('bulkToolbar').classList.toggle('hidden',!bulkMode);enhanceItemCards();updateBulkCount()};
     }
     if(!$('bulkToolbar')){
-      const bar=document.createElement('div');bar.id='bulkToolbar';bar.className='feature-actions hidden';bar.innerHTML='<span id="bulkCount" class="feature-muted">0 selected</span><select id="bulkAction" class="feature-input" style="max-width:190px"><option value="category">Set category</option><option value="lead_days">Set check lead days</option><option value="target_stock_days">Set target stock days</option><option value="shopping_on">Add to shopping list</option><option value="shopping_off">Remove from shopping list</option></select><select id="bulkCategory" class="feature-input" style="max-width:150px"><option>Produce</option><option>Meat & Seafood</option><option>Deli</option><option>Bakery</option><option>Dairy & Eggs</option><option>Frozen Foods</option><option>Pantry</option><option>Snacks & Candy</option><option>Beverages</option><option>Household</option><option>Cleaning & Laundry</option><option>Health & Beauty</option><option>Baby</option><option>Pet Supplies</option><option>Other</option></select><input id="bulkNumber" class="feature-input" type="number" min="0" max="365" value="2" style="max-width:100px"><button id="bulkApply" class="primary small">Apply</button>';
+      const bar=document.createElement('div');bar.id='bulkToolbar';bar.className='feature-actions hidden';bar.innerHTML='<span id="bulkCount" class="feature-muted">0 selected</span><select id="bulkAction" class="feature-input" style="max-width:190px"><option value="category">Set category</option><option value="lead_days">Set check lead days</option><option value="target_stock_days">Set target stock days</option><option value="shopping_on">Add to shopping list</option><option value="shopping_off">Remove from shopping list</option><option value="activate">Reactivate</option><option value="deactivate">Archive / make inactive</option></select><select id="bulkCategory" class="feature-input" style="max-width:150px"><option>Produce</option><option>Meat & Seafood</option><option>Deli</option><option>Bakery</option><option>Dairy & Eggs</option><option>Frozen Foods</option><option>Pantry</option><option>Snacks & Candy</option><option>Beverages</option><option>Household</option><option>Cleaning & Laundry</option><option>Health & Beauty</option><option>Baby</option><option>Pet Supplies</option><option>Other</option></select><input id="bulkNumber" class="feature-input" type="number" min="0" max="365" value="2" style="max-width:100px"><button id="bulkApply" class="primary small">Apply</button>';
       heading.after(bar);
       $('bulkAction').onchange=()=>{const a=$('bulkAction').value;$('bulkCategory').classList.toggle('hidden',a!=='category');$('bulkNumber').classList.toggle('hidden',!['lead_days','target_stock_days'].includes(a))};
       $('bulkAction').dispatchEvent(new Event('change'));
@@ -208,6 +208,8 @@ export function initFeatures({db,getUser,getItems,load,recordEvent,toast}) {
     if(action==='lead_days'||action==='target_stock_days'){const n=Number($('bulkNumber').value);if(!Number.isFinite(n)||n<(action==='target_stock_days'?1:0)){toast('Enter a valid number');return}payload[action]=n}
     if(action==='shopping_on')payload.shopping=true;
     if(action==='shopping_off')payload.shopping=false;
+    if(action==='activate')payload.is_active=true;
+    if(action==='deactivate'){payload.is_active=false;payload.shopping=false;}
     const r=await db.from('items').update(payload).in('id',ids);if(r.error){toast(r.error.message);return}
     selectedItems.clear();await load();enhanceItemCards();updateBulkCount();toast('Updated '+ids.length+' items')
   }
