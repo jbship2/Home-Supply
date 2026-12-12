@@ -14,6 +14,7 @@ The Phase 2 migration is applied to the connected Supabase project. For a fresh 
 5. `202612060005_home_supply_purchases_receipts_settings.sql`
 6. `202612060006_home_supply_foreign_key_indexes.sql`
 7. `202612110001_home_supply_phase_2.sql`
+8. `202612110002_home_supply_phase_3.sql`
 
 The browser uses a publishable key. Never put a Supabase service-role key in frontend code.
 
@@ -29,7 +30,15 @@ Generate Web Push VAPID keys on a trusted local machine with `npx web-push gener
 
 The `send-reminders` Edge Function sends grouped reminders. The schedule uses UTC; adjust its cron time for daylight saving changes if you require a fixed local delivery time.
 
-## 5. Current limitations
+## 5. Phase 3 household automation
+- The `send-reminders` Edge Function runs from the existing 15-minute Supabase Cron job.
+- Active inventory is automatically added to the shopping list when forecast stock reaches lead time plus the account reorder buffer.
+- One grouped daily push can include low-stock items and items already expired or expiring within 30 days.
+- Reminder delivery respects the account time zone, reminder time, reminder-enabled setting, and once-per-day delivery record.
+- Each device must opt in with **Enable reminders**. The worker requires the existing Supabase cron secret, VAPID keys, and service-role access.
+- The worker checks every 15 minutes and delivers within the 15-minute window after the configured local reminder time.
+
+## 6. Current limitations
 - Inventory is currently private per account. Household invitations and shared household roles are a later phase.
 - Consumption forecasts depend on consistently logging usage. Until enough history exists, the app clearly falls back to the configured estimate.
 - Expiration tracking stores one next-known date per item; multiple lots and quantities with different expiry dates are not yet modeled.
