@@ -1,65 +1,36 @@
-# Home Supply — cloud-connected V1
+# Home Supply — cloud-connected V2
 
-A responsive PWA with Supabase Auth, cloud inventory, RLS-protected per-user data, and a scheduled grouped push reminder Edge Function.
+A responsive household inventory PWA with Supabase Auth, cloud-synced inventory, grocery shopping workflows, usage-based stock forecasts, expiration dates, storage locations, purchase history, and scheduled grouped push reminders.
 
-## 1. Repository / hosting
-Enable GitHub Pages for this repository (Settings → Pages → Deploy from a branch → main → /root). The app is static and uses the Supabase JS client from esm.sh.
+## 1. Hosting
+Enable GitHub Pages for this repository: Settings → Pages → Deploy from a branch → main → /root. The app uses the Supabase JS client from esm.sh.
 
 ## 2. Supabase database
-Open the Supabase SQL Editor and run both migrations in order:\n1. `supabase/migrations/202612060001_home_supply.sql`\n2. `supabase/migrations/202612060002_usage_logs.sql`\n3. `supabase/migrations/202612060003_realtime_and_rls_hardening.sql`
+The Phase 2 migration is applied to the connected Supabase project. For a fresh environment, apply the SQL files in timestamp order from `supabase/migrations/`:
+1. `202612060001_home_supply.sql`
+2. `202612060002_usage_logs.sql`
+3. `202612060003_realtime_and_rls_hardening.sql`
+4. `202612060004_home_supply_inventory_events.sql`
+5. `202612060005_home_supply_purchases_receipts_settings.sql`
+6. `202612060006_home_supply_foreign_key_indexes.sql`
+7. `202612110001_home_supply_phase_2.sql`
 
-Users create an account in the app. Supabase Auth may require email confirmation depending on project settings. Inventory rows are isolated by Row Level Security. The public publishable key in index.html is intended for browser use; never put a service-role key in frontend code.
+The browser uses a publishable key. Never put a Supabase service-role key in frontend code.
 
-## 3. Push keys
-Generate Web Push VAPID keys on a trusted local machine:
-```bash
-npx web-push generate-vapid-keys
-```
-Set the public key in `index.html` by replacing `REPLACE_WITH_VAPID_PUBLIC_KEY`.
-The `send-reminders` Edge Function has been deployed. In Supabase Dashboard → Edge Functions → Secrets, set:
-- `VAPID_PUBLIC_KEY` = same public key
-- `VAPID_PRIVATE_KEY` = private key (secret; never commit it)
-- `VAPID_SUBJECT` = mailto:your-email@example.com
-- `CRON_SECRET` = a long random secret
-Supabase provides `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions automatically. Do not expose the service-role key.
+## 3. Phase 2 inventory intelligence
+- Usage-based stock forecasts analyze up to 90 days of usage logs. The app requires at least 3 usage entries spanning 14 days before using the measured rate; otherwise it uses the item's configured days-per-unit estimate.
+- Item cards show estimated days remaining, forecast runout date, suggested reorder quantity, and reorder-by date using lead time and the configured reorder buffer.
+- Each item can store a storage location and its next known expiration / best-before date.
+- The Expiration tab sorts known dates and flags expired items and items expiring within 30 days.
+- Expiration is currently a single next-known date per item, not batch/lot-level tracking. Update it when a newer batch becomes the next one to expire.
 
-## 4. Deploy Edge Function
-Install Supabase CLI, link this project, then deploy:
-```bash
-supabase login
-supabase link --project-ref cersthnlvcfgbbcuehtb
-supabase functions deploy send-reminders --no-verify-jwt
-``
+## 4. Push notifications
+Generate Web Push VAPID keys on a trusted local machine with `npx web-push generate-vapid-keys`. Configure the public key in `index.html` and the public/private keys, subject, and cron secret in Supabase Edge Function secrets. Never commit the private key or service-role key.
 
-## 5. Schedule one daily grouped reminder
-The project has pg_cron and pg_net enabled. In Supabase SQL Editor, schedule the function after setting the Edge Function secrets. Replace the URL and secret reference if your project ref changes. Store the cron secret in Vault rather than hard-coding it:
-```sql
-create extension if not exists pg_cron;
-create extension if not exists pg_net with schema extensions;
-select vault.create_secret('YOUR_LONG_CRON_SECRET', 'home_supply_cron_secret');
-select cron.schedule(
-  'home-supply-daily-reminders',
-  '0 15 * * *',
-  $$
-  select net.http_post(
-    url := 'https://cersthnlvcfgbbcuehtb.supabase.co/functions/v1/send-reminders',
-    headers := jsonb_build_object(
-      'Content-Type', 'application/json',
-      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'home_supply_cron_secret' limit 1)
-    ),
-    body := '{}'::jsonb
-  );
-  $$
-);
-```
-The schedule above runs at 15:00 UTC (9:00 AM Central Standard Time; adjust for daylight saving time). The function groups all items due for a user into one push notification and records one successful notification per user per date. If no subscription exists, it skips that user.
+The `send-reminders` Edge Function sends grouped reminders. The schedule uses UTC; adjust its cron time for daylight saving changes if you require a fixed local delivery time.
 
-## 6. Install and enable push
-After GitHub Pages is live, open the site on each device, sign in, and press **Enable reminders**. Allow notifications. Each device registers its own push subscription. On Android, install the PWA from Chrome's menu for the best app-like experience.
-
-## Current limitations / next steps
-- Current sharing is per account. Household invitations and shared household roles are a later schema/UI addition.
-- Scheduled function uses UTC date for its daily ledger and check comparison; for household-local timezones, add a household timezone setting before broad family rollout.
-- GitHub Pages hosts the frontend; Supabase hosts auth, database, and the scheduled Edge Function.
-- The app estimates remaining days as quantity × days per unit from last restock. Check Inventory sets the entered remaining quantity and resets the date.\n- Log usage records each amount used in `usage_logs` and subtracts it from on-hand quantity. The history is stored for future consumption-rate analysis; the current version does not yet automatically adjust the rate.\n- Shopping list entries can be added independently. Checking one off asks for the purchased quantity, resets the restock date, updates inventory, and removes it from the shopping list.
-- For production, consider rate limits, notification preferences, and a dedicated household table with membership and RLS.
+## 5. Current limitations
+- Inventory is currently private per account. Household invitations and shared household roles are a later phase.
+- Consumption forecasts depend on consistently logging usage. Until enough history exists, the app clearly falls back to the configured estimate.
+- Expiration tracking stores one next-known date per item; multiple lots and quantities with different expiry dates are not yet modeled.
+- Receipt OCR and purchase history remain separate from inventory forecasting.
