@@ -22,7 +22,6 @@ Deno.serve(async(req)=>{
   if(logs.length>=3){const span=(new Date(logs.at(-1).logged_at).getTime()-new Date(logs[0].logged_at).getTime())/86400000;if(span>=14){const used=logs.reduce((n:number,x:any)=>n+Number(x.quantity_used||0),0);if(used>0)dpu=span/used}}
   const remaining=Math.max(0,Number(item.quantity||0)*dpu),lead=Math.max(0,Number(item.lead_days||0)),buffer=Math.max(0,Number(s.reorder_buffer_days??14));
   const low=remaining<=lead+buffer||item.shopping===true;
-  if(low&&item.shopping!==true){const x=await db.from("items").update({shopping:true}).eq("id",item.id).eq("user_id",item.user_id);if(!x.error)autoAdded++}
   const expired=item.expires_on&&item.expires_on<=new Date(now.getTime()+30*86400000).toISOString().slice(0,10);
   if(s.reminder_enabled===false){disabled++;continue}
   const minute=Number(local.time.slice(0,2))*60+Number(local.time.slice(3,5)),target=String(s.reminder_time||"09:00").slice(0,5),targetMinute=Number(target.slice(0,2))*60+Number(target.slice(3,5)),delta=minute-targetMinute;
